@@ -63,11 +63,10 @@ const flatten = text => text.replace(/\s+/g, ' ').trim();
 const normalized = text => text.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 const nameFor = name => lang === 'zh' ? name.replaceAll('機械暴龍獸','機械飛龍獸').replaceAll('完全体','完全體').replaceAll('究極体','究極體') : name;
 const routeLink = (key, className = '') => e('a', {href:'#'+key, class:className}, label(key));
-const sourceUrl = (key, language = lang, range = '') => {
+const sourceUrl = (key, language) => {
   const {id} = data[language][key];
-  return 'https://docs.google.com/spreadsheets/d/'+books[language]+'/edit#gid='+id+(range ? '&range='+range : '');
+  return 'https://docs.google.com/spreadsheets/d/'+books[language]+'/edit#gid='+id;
 };
-const sourceLink = (key, range) => e('a', {class:'source-link',href:sourceUrl(key,lang,range)}, t('工作表來源','Workbook source')+(range ? ' · '+range : ''));
 
 function image(pic, alt, eager = false) {
   const [,file,width,height] = pic;
@@ -149,12 +148,81 @@ function mapGuide(rows) {
   ];
 }
 
+const bossFights = {
+  2: {
+    rounds: [[['小惡魔獸','DemiDevimon',330]]],
+    unlock: ['森林、第 2 個育成位置','Forest and the second partner slot'],
+  },
+  3: {
+    rounds: [[['小妖獸','Impmon',400],['煙霧獸','Maoumon',200,2]]],
+    unlock: ['神殿','Sanctuary'],
+  },
+  4: {
+    rounds: [[['惡魔獸','Devimon',440],['柏古獸','Pagumon',250,2]],[['青龍獸','Azulongmon',600]]],
+    unlock: ['初始之街','Start'],
+  },
+  5: {
+    rounds: [[['木乃伊獸','Mummymon',530],['小惡魔獸','DemiDevimon',400,2]]],
+    unlock: ['家中電腦的存放功能','Digimon storage on the home PC'],
+  },
+  6: {
+    rounds: [[['邪龍獸','Devidramon',450],['煙霧獸','Maoumon',250,2]]],
+    unlock: ['不思議町、第 3 個育成位置','Mystery and the third partner slot'],
+  },
+  7: {
+    rounds: [[['吸血魔獸','Myotismon',560],['惡魔獸','Devimon',450,2]],[['朱雀獸','Zhuqiaomon',720]]],
+    unlock: ['海岸；波高獸和問答獸在家中出現','Seaside; Bokomon and Neemon appear at home'],
+  },
+  8: {
+    rounds: [[['亞基利獸','Arukenimon',750],['木乃伊獸','Mummymon',700]]],
+    unlock: ['神舍','Shrine'],
+  },
+  9: {
+    rounds: [[['女惡魔獸','LadyDevimon',600],['小惡魔獸','DemiDevimon',500,2]],[['白虎獸','Baihumon',750]]],
+    unlock: ['雪原','Snowfield'],
+  },
+  10: {
+    rounds: [[['阿寶加利獸','Apokarimon',700]]],
+    unlock: ['溶岩、電腦存放上限 +1','Lava Pool and one extra PC storage slot'],
+  },
+  11: {
+    rounds: [[['黑戰鬥暴龍獸','BlackWarGreymon',800]]],
+    unlock: ['崖的上半部分','Upper Cliffs'],
+  },
+  12: {
+    rounds: [[['究極吸血魔獸','VenomVamdemon',650],['惡魔獸','Devimon',500,2]]],
+    unlock: ['魔空間入口','Entrance to Dimension'],
+  },
+  13: {
+    rounds: [[['玄武獸','Xuanwumon',850]]],
+    next: ['返回家中準備最終戰','Return home for the final battle'],
+  },
+  14: {
+    rounds: [[['基路比獸（善）','Cherubimon (Good)',999]],[['基路比獸（惡）','Cherubimon (Black)',999],
+      ['究極吸血魔獸','VenomVamdemon',650],['墮天地獄獸','Beelzebumon',650]]],
+    unlock: ['通關，解鎖圖鑑和背景音樂功能','Clear the game and unlock the Digi-dictionary and BGM features'],
+  },
+};
+
+function bossSummary(fight) {
+  if (!fight) return null;
+  const showEnemy = ([zh,en,hp,count]) => t(zh,en)+' · '+hp+' HP'+(count ? ' ×'+count : '');
+  return e('section',{class:'boss-summary'},
+    e('h3',{},t('首領戰速覽','Boss fight at a glance')),
+    e('dl',{},fight.rounds.flatMap(([boss,...allies],i)=>[
+      e('dt',{},fight.rounds.length===1 ? t('首領','Boss') : t('第 '+(i+1)+' 戰','Round '+(i+1))),
+      e('dd',{},e('strong',{},showEnemy(boss))),
+      ...(allies.length ? [e('dt',{},t('隨行敵人','Accompanying enemies')),e('dd',{},allies.map(showEnemy).join(t('；','; ')))] : []),
+    ]),e('dt',{},fight.unlock ? t('戰勝後解鎖','Unlocks') : t('下一步','Next step')),
+    e('dd',{},t(...(fight.unlock || fight.next)))));
+}
+
 function walkthrough(rows) {
   const chapters = [];
   const final = t(58,60);
   for (const row of rows.slice(1)) {
     if (row.n === final || (row.n < final && row.p.length)) {
-      chapters.push({n:row.n,title:val(row),pics:[...row.p],steps:[]});
+      chapters.push({title:val(row),pics:[...row.p],steps:[]});
     } else if (chapters.length && val(row) !== 'END') {
       const chapter = chapters.at(-1);
       chapter.pics.push(...row.p);
@@ -167,7 +235,7 @@ function walkthrough(rows) {
     e('nav',{class:'jump','aria-label':t('攻略章節','Walkthrough chapters')},
       chapters.map((ch,i)=>e('a',{href:'#story/'+(i+1)},flatten(ch.title).split(/[（(]/)[0].trim()))),
     chapters.map((ch,i)=>block('',e('div',{class:'chapter'},
-      e('div',{},e('h2',{},flatten(ch.title)),ch.steps.map(p),sourceLink('story','A'+ch.n)),
+      e('div',{},e('h2',{},flatten(ch.title)),bossSummary(bossFights[i+1]),ch.steps.map(p)),
       e('figure',{},ch.pics.map(pic=>image(pic,t('遊戲截圖：','Game screenshot: ')+flatten(ch.title))))),'section-'+(i+1))),
   ];
 }
@@ -212,7 +280,7 @@ function filterBox(prompt, cards, sections) {
   return e('div',{class:'filter'},e('label',{for:'guide-query'},prompt),input,status);
 }
 
-function evolution(rows) {
+function evolution(rows, target) {
   const opposite = evolutionLines(data[t('en','zh')].evolution.rows);
   const mergedAreas = data[lang].evolution.mergedAreas;
   const cards = [];
@@ -227,12 +295,16 @@ function evolution(rows) {
       const paired = opposite[i]?.entries[j];
       const area = val(r,4) || mergedAreas[r.n] || '';
       const name = nameFor(val(r));
-      const card = e('article',{class:'card'},
+      const entryName = val(lang==='en' ? r : paired);
+      const key = 'digimon-'+entryName.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+      const card = e('article',{class:target===key?'card entry-selected':'card',id:'section-'+key},
         e('div',{class:'card-top'},r.p[0]?image(r.p[0],name):null,e('div',{},e('h3',{},name),p(nameFor(val(r,3))))),
         e('dl',{},stats.flatMap((key,k)=>{
           const value = nameFor(k===0 ? area : val(r,k+4));
           return value && value !== '-' ? [e('dt',{},key),e('dd',{},value)] : [];
-        })),sourceLink('evolution','A'+r.n));
+        })),
+        e('a',{class:'entry-link',href:'#evolution/'+key,
+          'aria-label':t('開啟 '+name+' 的專屬連結','Open the direct link for '+name)},t('專屬連結','Direct link')));
       cards.push([card,[title,name,val(r),val(paired),area,val(r,3),...Object.values(r.c)].join(' | ')]);
       return card;
     });
@@ -260,8 +332,7 @@ function jogress(rows) {
     const effect = t(nameFor(val(r,5)),effects[i]+' (Chinese source)');
     const card = e('article',{class:'card'},
       e('div',{class:'card-top'},r.p[0]?image(r.p[0],name):null,e('div',{},e('h3',{},name),e('p',{lang:'ja'},val(r,2)))),
-      e('dl',{},e('dt',{},t('組合','Recipe')),e('dd',{},nameFor(val(r,4))),e('dt',{},t('效果','Effect')),e('dd',{},effect)),
-      sourceLink('jogress','A'+r.n));
+      e('dl',{},e('dt',{},t('組合','Recipe')),e('dd',{},nameFor(val(r,4))),e('dt',{},t('效果','Effect')),e('dd',{},effect)));
     const alias = i===0 ? 'WarGreymon MetalGarurumon 奧米加獸 戰鬥暴龍獸 鋼鐵加魯魯獸' : '';
     return [card,[...Object.values(r.c),...Object.values(opposite[i]?.c || {}),alias].join(' | ')];
   });
@@ -375,7 +446,7 @@ function render({scroll=false, focus=false}={}) {
       })) : null;
     main.replaceChildren(e('header',{class:'page-head'},e('p',{class:'kicker'},'Digimon D-Project'),
       e('h1',{},label(route)),p(t(...descriptions[route]))),
-    ...[subnav,...pages[route](data[lang][route].rows),sourceLink(route)].flat(Infinity).filter(Boolean));
+    ...[subnav,...pages[route](data[lang][route].rows,section)].flat(Infinity).filter(Boolean));
   }
   const destination = section ? document.getElementById('section-'+section) : null;
   if (destination) {
